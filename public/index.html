@@ -15,6 +15,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2bc64;outline-offse
 .av{width:44px;height:44px;border-radius:50%;margin:auto;display:grid;place-items:center;font-weight:700;font-size:20px}
 .dead{filter:grayscale(1);opacity:.45}small{display:block;opacity:.75}#peek{width:100%;user-select:none;-webkit-user-select:none;touch-action:none}
 .row{display:flex;justify-content:space-between;align-items:center;margin:4px 0}.row button{padding:6px 14px;background:var(--bg)}
+.role-name{display:flex;align-items:center;gap:8px;text-align:left}
+.row .role-info{width:28px;height:28px;padding:0;display:grid;place-items:center;flex:none;border:1px solid #f2bc6455;border-radius:50%;background:transparent;color:var(--acc);font-size:14px;line-height:1}
+.role-description{margin:2px 0 8px 36px;text-align:left;color:#c4c3c5;font-size:13px;line-height:1.5}
+.role-description[hidden]{display:none}
 #chat{display:flex;flex-direction:column;background:var(--card);border:2px solid var(--acc);border-radius:14px;padding:10px}
 #chat[hidden]{display:none}#log{flex:1;overflow-y:auto;overflow-wrap:anywhere}#log p{margin:4px 0}#say{display:flex;gap:6px}#say input{min-width:0;margin:0;flex:1}#say button{background:var(--acc);color:#0b0f19}
 body.chatting{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -78,20 +82,27 @@ body.entering main{max-width:520px;padding:28px 20px}
 @media(max-width:720px){body.welcome main{padding:16px 20px}.landing-nav{gap:10px}.landing-brand{gap:8px;font-size:14px}.landing-brand-mark{width:34px;height:34px}.landing-brand small{display:none}.landing-nav button{padding:9px 12px;font-size:12px}.hero{grid-template-columns:1fr;gap:34px;padding:48px 0 42px}.hero-art{width:min(100%,520px);margin:auto}.floating-note{right:-6px}.hero h1{font-size:clamp(42px,12vw,64px)}.step-grid,.role-grid{grid-template-columns:1fr}.landing-section{padding:34px 0}.info-card,.role-card{padding:18px}.hero-copy>p{font-size:15px}}
 </style></head><body><main id="app"></main><aside id="chat" hidden><b id="ct"></b><div id="log"></div><form id="say"><input id="msg" maxlength="200" autocomplete="off"><button>Send</button></form></aside><script src="/socket.io/socket.io.js"></script><script>
 const R={MAFIA:['🔪 Mafia','Pick someone to eliminate with your team.'],GODFATHER:['🎩 Godfather','Kill with the Mafia. You look innocent to the Detective.'],
-ESCORT:['💋 Escort','Distract one player and cancel their night action.'],DOCTOR:['💉 Doctor','Protect one player from the Mafia.'],
+PROSTITUTE:['💋 Prostitute','Distract one player and cancel their night action.'],DOCTOR:['💉 Doctor','Protect one player from the Mafia.'],
 DETECTIVE:['🔍 Detective','Investigate one player each night.'],VILLAGER:['🏠 Villager','Find the Mafia by talking and voting.'],JESTER:['🃏 Jester','Get the town to vote you out to win.']};
+const ROLE_RULES={MAFIA:'Each night, choose a target with your Mafia teammates. Mafia wins when it equals or outnumbers the other living players; Town wins by eliminating all Mafia.',
+ GODFATHER:'You are part of the Mafia. If your target is among the team’s tied top choices, your vote breaks the tie. The Detective sees you as not suspicious.',
+ PROSTITUTE:'Each night, distract one player and cancel their night action. Visiting the same player a second time kills them.',
+ DOCTOR:'Each night, protect one player from the Mafia attack. Self-saving and protecting the same player on consecutive nights depend on the lobby settings.',
+ DETECTIVE:'Each night, investigate one player to learn whether they are suspicious. Mafia is suspicious; the Godfather appears not suspicious.',
+ VILLAGER:'You have no night action. Discuss clues during the day and vote to eliminate players you suspect are Mafia.',
+ JESTER:'You have no night action. Win immediately if the town votes you out during the day.'};
 const $=s=>document.querySelector(s), esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const K='mafia'+location.search, store=JSON.parse(localStorage.getItem(K)||'{}');
 const inviteCode=new URLSearchParams(location.search).get('room')||'';
 store.token=store.token||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 const save=()=>localStorage.setItem(K,JSON.stringify(store));save();
-const socket=io();let S=null,peek=false,end=0,err='',entered=false;
+const socket=io();let S=null,peek=false,roleInfo='',end=0,err='',entered=false,replaced=false,reconnectTimer;
 const act=(type,x={})=>socket.emit('act',{type,...x});
 function join(create){store.name=$('#name').value.trim();store.code=create?'':$('#code').value.trim().toUpperCase();save();socket.emit('join',{...store,create})}
-socket.on('connect',()=>store.code&&socket.emit('join',store));
-socket.on('disconnect',()=>setTimeout(()=>socket.connected||socket.connect(),1000));
+socket.on('connect',()=>{clearTimeout(reconnectTimer);if(store.code)socket.emit('join',store)});
+socket.on('disconnect',()=>{if(replaced)return;clearTimeout(reconnectTimer);reconnectTimer=setTimeout(()=>{if(!replaced&&!socket.connected)socket.connect()},1000)});
 socket.on('state',s=>{cue(s);S=s;store.code=s.code;save();end=Date.now()+s.left;draw();chat()});
-socket.on('msg',m=>{if(S){S.chat.push(m);chat()}});
+socket.on('msg',m=>{if(S){S.chat.push(m);if(S.chat.length>100)S.chat.shift();chat()}});
 function chat(){const on=!!S&&(S.phase==='DAY_DISCUSSION'||S.mafiaChat);$('#chat').hidden=!on;document.body.classList.toggle('chatting',on);if(!on){$('#msg').value='';return}
  $('#ct').textContent=S.mafiaChat?'🔪 Mafia chat':'💬 Town chat';$('#log').innerHTML=S.chat.map(m=>`<p><b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}</p>`).join('');$('#log').scrollTop=1e6;
  $('#msg').disabled=!S.me.alive;$('#msg').placeholder=S.me.alive?(S.mafiaChat?'Plan with your team…':'Share your suspicions…'):'Ghosts can only read'}
@@ -99,7 +110,7 @@ $('#say').addEventListener('submit',e=>{e.preventDefault();const i=$('#msg');if(
 socket.on('gone',()=>{S=null;store.code='';save();draw();chat();toast('Room not found.')});
 socket.on('leftLobby',()=>{S=null;store.code='';save();entered=false;draw();chat();scrollTo(0,0)});
 socket.on('oops',toast);
-socket.on('replaced',()=>{S=null;chat();$('#app').innerHTML='<div class="card">This player was opened in another tab, so this tab has stopped updating. To add a different player, use another browser, a private window, or an address ending in ?p=2.</div>'});
+socket.on('replaced',()=>{replaced=true;clearTimeout(reconnectTimer);socket.disconnect();S=null;chat();$('#app').innerHTML='<div class="card">This player was opened in another tab, so this tab has stopped updating. To add a different player, use another browser, a private window, or an address ending in ?p=2.</div>'});
 let ac,last='',sec=0,muted=!!store.muted,nightAmbience=null;
 function tone(f,at=0,d=.15,v=.2,type='sine'){if(muted||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;
  o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
@@ -119,7 +130,7 @@ function syncNightAmbience(){
  nightAmbience={sources,nodes};sources.forEach(s=>s.start())
 }
 function say(m){if(muted||!window.speechSynthesis)return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(m))}
-const CUES={ESCORT:[[660,880,660,990],'Escort, wake up. Choose someone to distract.'],MAFIA:[[150,120,90],'Mafia, wake up. Choose your target.'],
+const CUES={PROSTITUTE:[[660,880,660,990],'Prostitute, wake up. Choose someone to distract.'],MAFIA:[[150,120,90],'Mafia, wake up. Choose your target.'],
 DOCTOR:[[523,523,784],'Doctor, wake up. Choose someone to save.'],DETECTIVE:[[392,466,554,740],'Detective, wake up. Choose someone to investigate.'],
 MORNING_RECAP:[[523,659,784,1047],'Everyone, wake up.'],DAY_DISCUSSION:[[784,988],'Discussion time.'],DAY_VOTING:[[880,880],'Time to vote.'],GAME_OVER:[[523,659,784,1047,1319],'Game over.']};
 function cue(s){const k=s.turn||s.phase,id=s.code+s.round+k;if(id===last)return;last=id;const c=CUES[k];if(!c)return;
@@ -172,14 +183,14 @@ function draw(){
  const me=S.me,ph=S.phase;
  const titles={LOBBY:'Lobby',ROLE_REVEAL:'Your secret role',NIGHT:'🌙 Night '+S.round,MORNING_RECAP:'🌅 Morning',DAY_DISCUSSION:'☀️ Discussion',DAY_VOTING:'🗳️ Vote',GAME_OVER:'Game over'};
  let h=`<h2>${titles[ph]} <span id="t"></span></h2>`;
- if(me.role&&ph!=='GAME_OVER')h+=`<button id="peek" class="card">${peek?`<b>${R[me.role][0]}</b><small>${R[me.role][1]}${me.role==='ESCORT'?' A second visit to the same player kills them.':''}</small>`:'👁️ Hold to peek role'}</button>`;
+ if(me.role&&ph!=='GAME_OVER')h+=`<button id="peek" class="card">${peek?`<b>${R[me.role][0]}</b><small>${R[me.role][1]}${me.role==='PROSTITUTE'?' A second visit to the same player kills them.':''}</small>`:'👁️ Hold to peek role'}</button>`;
  if(S.news.length&&ph!=='LOBBY')h+=card(S.news.map(esc).join('<br>'));
  if(S.paused){const off=S.players.filter(p=>!p.on).map(p=>esc(p.name));h+=card(`⏸️ <b>Game paused by the host</b>${off.length?`<small>Offline: ${off.join(', ')}</small>`:''}`)}
  if(!me.alive)h+=card('👻 You are out. Watch quietly!');
  if(ph==='LOBBY'){
   h+=card(`Room code<h1>${S.code}</h1><button id="share">Copy invite link</button>`)+`<button class="leave-lobby" id="leave-lobby">← Leave lobby</button>`+grid(p=>tile(p));
   const c=S.counts;
-  h+=card(Object.keys(R).map(k=>`<div class="row"><span>${R[k][0]}</span><span>${me.host&&k!=='VILLAGER'?`<button data-k="${k}" data-d="-1">−</button> ${c[k]} <button data-k="${k}" data-d="1">+</button>`:c[k]}</span></div>`).join(''));
+  h+=card(Object.keys(R).map(k=>`<div class="role-option"><div class="row"><span class="role-name"><button class="role-info" data-role-info="${k}" aria-label="Show ${esc(R[k][0])} rules" aria-controls="role-help-${k}" aria-expanded="${roleInfo===k}">i</button>${R[k][0]}</span><span>${me.host&&k!=='VILLAGER'?`<button data-k="${k}" data-d="-1">−</button> ${c[k]} <button data-k="${k}" data-d="1">+</button>`:c[k]}</span></div><small class="role-description" id="role-help-${k}" ${roleInfo===k?'':'hidden'}>${esc(ROLE_RULES[k])}</small></div>`).join(''));
   h+=card(Object.entries({discussionTimeSec:'☀️ Day discussion',votingTimeSec:'🗳️ Voting',nightTimeSec:'🌙 Night, per role'}).map(([k,l])=>{const v=S.settings[k]+'s';return `<div class="row"><span>${l}</span><span>${me.host?`<button data-time="${k}" data-d="-1">−</button> ${v} <button data-time="${k}" data-d="1">+</button>`:v}</span></div>`}).join(''));
   if(me.host)h+=card(Object.entries({doctorSelfSave:'Doctor can save self',doctorConsecutiveSave:'Doctor can repeat target',notifyRoleblockedTarget:'Tell blocked players'}).map(([k,l])=>`<div class="row">${l}<button data-t="${k}">${S.settings[k]?'On':'Off'}</button></div>`).join(''))+btn('start',`Start game (${S.players.length}/6+)`,S.players.length<6);
   else h+=card('Waiting for the host to start…');
@@ -189,7 +200,7 @@ function draw(){
   if(!acting)h+=card('😴 Keep your eyes closed…');
   else h+=card(me.target?'Locked in. Waiting for others…':'Tap a player to lock in your choice')+grid(p=>{
    const picks=S.players.filter(q=>S.hovers[q.id]===p.id).map(q=>esc(q.name));
-   const bad=!p.alive||p.id===me.banned||(mob&&['MAFIA','GODFATHER'].includes(p.role))||(p.id===me.id&&(me.role==='ESCORT'||(me.role==='DOCTOR'&&!S.settings.doctorSelfSave)));
+   const bad=!p.alive||p.id===me.banned||(mob&&['MAFIA','GODFATHER'].includes(p.role))||(p.id===me.id&&(me.role==='PROSTITUTE'||(me.role==='DOCTOR'&&!S.settings.doctorSelfSave)));
    return tile(p,{on:!me.target&&!bad,sel:me.target===p.id,note:picks.length?' 🎯 '+picks.join(', '):''})});
  } else if(ph==='MORNING_RECAP'){
   const f=S.feedback;
@@ -220,6 +231,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.id==='landing-enter'||b.id==='landing-enter-main'||b.id==='landing-enter-bottom'){entered=true;draw();$('#name').focus()}
  else if(b.id==='back-home'){entered=false;draw();scrollTo(0,0)}
  else if(b.id==='leave-lobby')socket.emit('leaveLobby');
+ else if(d.roleInfo){roleInfo=roleInfo===d.roleInfo?'':d.roleInfo;draw()}
  else if(b.id==='mute'){muted=store.muted=!muted;save();muted&&window.speechSynthesis&&speechSynthesis.cancel();draw()}
  else if(d.time)act('time',{key:d.time,delta:+d.d});
  else if(b.id==='create'||b.id==='join')join(b.id==='create');

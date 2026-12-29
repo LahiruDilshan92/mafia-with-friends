@@ -35,6 +35,10 @@ test('joining is validated', () => {
   const full = lobby(16)[0];
   bad({ code:full.s.code }, /full/);
 });
+test('day discussion defaults to 10 minutes', () => {
+  const [host] = lobby(1);
+  assert.equal(host.s.settings.discussionTimeSec, 600);
+});
 test('offline lobby players leave after 10 seconds and host passes on', () => {
   const [host, second] = lobby(2);
   host.drop();
@@ -80,18 +84,18 @@ test('a full round: night rules, pause, chat, voting, stop', () => {
   const cs = lobby(8);
   cs[0].act('start');
   mock.timers.tick(10000);
-  const esc = byRole(cs, 'ESCORT'), villager = byRole(cs, 'VILLAGER');
-  esc.act('night', { target:esc.s.me.id });
-  assert.match(esc.errors.at(-1), /can’t target/);
-  villager.act('night', { target:esc.s.me.id });
-  assert.equal(cs[0].s.turn, 'ESCORT');
+  const prostitute = byRole(cs, 'PROSTITUTE'), villager = byRole(cs, 'VILLAGER');
+  prostitute.act('night', { target:prostitute.s.me.id });
+  assert.match(prostitute.errors.at(-1), /can’t target/);
+  villager.act('night', { target:prostitute.s.me.id });
+  assert.equal(cs[0].s.turn, 'PROSTITUTE');
   cs[0].act('pause');
   mock.timers.tick(100000);
-  esc.act('night', { target:villager.s.me.id });
-  assert.match(esc.errors.at(-1), /paused/);
-  assert.deepEqual([cs[0].s.turn, cs[0].s.left], ['ESCORT', 30000]);
+  prostitute.act('night', { target:villager.s.me.id });
+  assert.match(prostitute.errors.at(-1), /paused/);
+  assert.deepEqual([cs[0].s.turn, cs[0].s.left], ['PROSTITUTE', 30000]);
   cs[0].act('resume');
-  esc.act('night', { target:villager.s.me.id });
+  prostitute.act('night', { target:villager.s.me.id });
   assert.equal(cs[0].s.turn, 'MAFIA');
   const mob = cs.filter(c => ['MAFIA','GODFATHER'].includes(c.s.me.role));
   mob[0].act('night', { target:mob[1].s.me.id });

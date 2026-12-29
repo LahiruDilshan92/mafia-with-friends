@@ -4,7 +4,7 @@ const g = require('../server');
 let r;
 
 // Builds a room; player ids are m, g, e, d, t, v, w, j
-const ROLES = { m:'MAFIA', g:'GODFATHER', e:'ESCORT', d:'DOCTOR', t:'DETECTIVE', v:'VILLAGER', w:'VILLAGER', j:'JESTER' };
+const ROLES = { m:'MAFIA', g:'GODFATHER', e:'PROSTITUTE', d:'DOCTOR', t:'DETECTIVE', v:'VILLAGER', w:'VILLAGER', j:'JESTER' };
 function room(ids, actions = {}, settings = {}) {
   r = { phase:'NIGHT', round:1, settings:{ ...g.DEF, ...settings }, custom:{}, actions, hovers:{}, feedback:{}, votes:{}, skips:new Set(), news:[], players:{} };
   for (const id of ids) r.players[id] = { id, name:id, role:ROLES[id], isAlive:true, isConnected:true };
@@ -23,7 +23,7 @@ test('Godfather breaks a tie', () => {
   const s = night(ALL, { m:'v', g:'w' });
   assert.deepEqual([s.players.v.isAlive, s.players.w.isAlive], [true, false]);
 });
-test('Mafia can kill the Escort, whose block still applies', () => {
+test('Mafia can kill the Prostitute, whose block still applies', () => {
   const s = night(ALL, { m:'e', e:'t', t:'m' });
   assert.equal(s.players.e.isAlive, false);
   assert.equal(s.feedback.t.name, undefined);
@@ -49,7 +49,7 @@ test('night turns run one role at a time, even for a dead role', () => {
   room(ALL);
   r.players.d.isAlive = false;
   g.night(r);
-  for (const turn of ['ESCORT','MAFIA','DOCTOR','DETECTIVE']) {
+  for (const turn of ['PROSTITUTE','MAFIA','DOCTOR','DETECTIVE']) {
     assert.equal(r.turn, turn);
     mock.timers.tick(30000);
   }

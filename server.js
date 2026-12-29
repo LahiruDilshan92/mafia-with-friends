@@ -3,7 +3,7 @@ const app = express(), server = http.createServer(app), io = new (require('socke
 app.use(express.static(__dirname + '/public'));
 const rooms = new Map();
 const COLORS = ['#e5484d','#f5a524','#30a46c','#0091ff','#8e4ec6','#e93d82','#12a594','#f76b15'];
-const DEF = { discussionTimeSec:180, votingTimeSec:45, nightTimeSec:30, roleRevealTimeSec:10, morningRecapTimeSec:20,
+const DEF = { discussionTimeSec:600, votingTimeSec:45, nightTimeSec:30, roleRevealTimeSec:10, morningRecapTimeSec:20,
   doctorSelfSave:true, doctorConsecutiveSave:false, notifyRoleblockedTarget:true };
 const isMafia = p => p.role === 'MAFIA' || p.role === 'GODFATHER';
 const list = r => Object.values(r.players);
@@ -11,7 +11,7 @@ const alive = r => list(r).filter(p => p.isAlive);
 const actors = r => alive(r).filter(p => !['VILLAGER','JESTER'].includes(p.role));
 
 function preset(n) {
-  return { MAFIA: n >= 11 ? 3 : n >= 8 ? 2 : 1, GODFATHER:1, DOCTOR:1, DETECTIVE:1, ESCORT:1, JESTER: n >= 11 ? 1 : 0 };
+  return { MAFIA: n >= 11 ? 3 : n >= 8 ? 2 : 1, GODFATHER:1, DOCTOR:1, DETECTIVE:1, PROSTITUTE:1, JESTER: n >= 11 ? 1 : 0 };
 }
 function counts(r) {
   const n = list(r).length, c = { ...preset(n), ...r.custom };
@@ -58,7 +58,7 @@ function armForfeit(r) {
 }
 function night(r) {
   Object.assign(r, { actions:{}, hovers:{}, feedback:{}, votes:{}, skips:new Set(), news:[], chat:[], mchat:[] });
-  r.queue = ['ESCORT','MAFIA','DOCTOR','DETECTIVE'].filter(k => list(r).some(p => group(p) === k));
+  r.queue = ['PROSTITUTE','MAFIA','DOCTOR','DETECTIVE'].filter(k => list(r).some(p => group(p) === k));
   nextTurn(r);
 }
 const group = p => isMafia(p) ? 'MAFIA' : p.role;
@@ -96,14 +96,14 @@ function resolveNight(r) {
   const blocked = new Set();
   let fatal = null; // the Prostitute's second visit to the same player
   const find = role => acts.find(([p]) => p.role === role && !blocked.has(p.id));
-  const esc = find('ESCORT');
-  if (esc) {
-    blocked.add(esc[1].id);
-    const [who, t] = esc;
+  const prostituteAction = find('PROSTITUTE');
+  if (prostituteAction) {
+    blocked.add(prostituteAction[1].id);
+    const [who, t] = prostituteAction;
     who.visited = who.visited || [];
     if (who.visited.includes(t.id)) fatal = t;
     who.visited.push(t.id);
-    if (s.notifyRoleblockedTarget && !['VILLAGER','JESTER'].includes(esc[1].role)) r.feedback[esc[1].id] = { blocked:true };
+    if (s.notifyRoleblockedTarget && !['VILLAGER','JESTER'].includes(prostituteAction[1].role)) r.feedback[prostituteAction[1].id] = { blocked:true };
   }
   const doc = find('DOCTOR');
   list(r).forEach(p => { if (p.role === 'DOCTOR') p.lastSave = doc ? doc[1].id : null; });
@@ -119,7 +119,7 @@ function resolveNight(r) {
   if (fatal) fatal.isAlive = false;
   const det = find('DETECTIVE');
   if (det) r.feedback[det[0].id] = { name:det[1].name, suspicious:det[1].role === 'MAFIA' };
-  r.news = story(esc, hit, [...new Set([dead, fatal].filter(Boolean))], det, alive(r).filter(isMafia).length);
+  r.news = story(prostituteAction, hit, [...new Set([dead, fatal].filter(Boolean))], det, alive(r).filter(isMafia).length);
   go(r, 'MORNING_RECAP', s.morningRecapTimeSec, x => checkWin(x) || discuss(x));
 }
 const discuss = r => go(r, 'DAY_DISCUSSION', r.settings.discussionTimeSec, voting);
@@ -203,7 +203,7 @@ io.on('connection', socket => {
       if (type === 'start') {
         const c = counts(r), n = list(r).length, m = c.MAFIA + c.GODFATHER;
         if (n < 6 || list(r).some(p => !p.isConnected)) return fail('Need at least 6 connected players.');
-        if (c.VILLAGER < 0 || m < 1 || m >= n - m || ['GODFATHER','DOCTOR','DETECTIVE','ESCORT','JESTER'].some(k => c[k] > 1)) return fail('Those role counts don’t work.');
+        if (c.VILLAGER < 0 || m < 1 || m >= n - m || ['GODFATHER','DOCTOR','DETECTIVE','PROSTITUTE','JESTER'].some(k => c[k] > 1)) return fail('Those role counts don’t work.');
         const deck = Object.entries(c).flatMap(([k, v]) => Array(v).fill(k));
         list(r).forEach(p => Object.assign(p, { role:deck.splice(crypto.randomInt(deck.length), 1)[0], isAlive:true, lastSave:null, visited:[] }));
         r.round = 1; r.winner = null; r.news = [];
@@ -223,7 +223,7 @@ io.on('connection', socket => {
     if (!me.isAlive) return fail('You are out of the game.');
     if (r.phase === 'NIGHT' && (type === 'hover' || type === 'night')) {
       if (group(me) !== r.turn || !actors(r).includes(me) || r.actions[me.id]) return;
-      if (!t?.isAlive || (isMafia(me) && isMafia(t)) || (me.role === 'ESCORT' && t === me)
+      if (!t?.isAlive || (isMafia(me) && isMafia(t)) || (me.role === 'PROSTITUTE' && t === me)
         || (me.role === 'DOCTOR' && ((!r.settings.doctorSelfSave && t === me) || (!r.settings.doctorConsecutiveSave && me.lastSave === t.id)))) return fail('You can’t target that player.');
       if (isMafia(me)) r.hovers[me.id] = t.id;
       if (type === 'night') r.actions[me.id] = t.id;

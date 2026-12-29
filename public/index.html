@@ -10,6 +10,8 @@ button{background:var(--card);color:inherit;cursor:pointer;transition:filter .15
 button:disabled{opacity:.45;cursor:default}.p{border:2px solid transparent;overflow-wrap:anywhere}.p.sel{border-color:var(--acc)}
 .p:not(:disabled):hover{transform:translateY(-2px);border-color:#f2bc6480}.p.sel{background:linear-gradient(145deg,#29283a,#211f2d)}
 button:focus-visible,input:focus-visible{outline:3px solid #f2bc64;outline-offset:2px}
+.leave-lobby{width:100%;margin:0 0 8px;padding:10px 14px;border:1px solid #ffffff1c;border-radius:10px;background:transparent;color:#c4c3c5;font-size:13px}
+.leave-lobby:hover{border-color:#f2bc64;color:#f6f1e8}
 .av{width:44px;height:44px;border-radius:50%;margin:auto;display:grid;place-items:center;font-weight:700;font-size:20px}
 .dead{filter:grayscale(1);opacity:.45}small{display:block;opacity:.75}#peek{width:100%;user-select:none;-webkit-user-select:none;touch-action:none}
 .row{display:flex;justify-content:space-between;align-items:center;margin:4px 0}.row button{padding:6px 14px;background:var(--bg)}
@@ -95,6 +97,7 @@ function chat(){const on=!!S&&(S.phase==='DAY_DISCUSSION'||S.mafiaChat);$('#chat
  $('#msg').disabled=!S.me.alive;$('#msg').placeholder=S.me.alive?(S.mafiaChat?'Plan with your team…':'Share your suspicions…'):'Ghosts can only read'}
 $('#say').addEventListener('submit',e=>{e.preventDefault();const i=$('#msg');if(i.value.trim()){act('chat',{text:i.value});i.value=''}});
 socket.on('gone',()=>{S=null;store.code='';save();draw();chat();toast('Room not found.')});
+socket.on('leftLobby',()=>{S=null;store.code='';save();entered=false;draw();chat();scrollTo(0,0)});
 socket.on('oops',toast);
 socket.on('replaced',()=>{S=null;chat();$('#app').innerHTML='<div class="card">This player was opened in another tab, so this tab has stopped updating. To add a different player, use another browser, a private window, or an address ending in ?p=2.</div>'});
 let ac,last='',sec=0,muted=!!store.muted,nightAmbience=null;
@@ -174,7 +177,7 @@ function draw(){
  if(S.paused){const off=S.players.filter(p=>!p.on).map(p=>esc(p.name));h+=card(`⏸️ <b>Game paused by the host</b>${off.length?`<small>Offline: ${off.join(', ')}</small>`:''}`)}
  if(!me.alive)h+=card('👻 You are out. Watch quietly!');
  if(ph==='LOBBY'){
-  h+=card(`Room code<h1>${S.code}</h1><button id="share">Copy invite link</button>`)+grid(p=>tile(p));
+  h+=card(`Room code<h1>${S.code}</h1><button id="share">Copy invite link</button>`)+`<button class="leave-lobby" id="leave-lobby">← Leave lobby</button>`+grid(p=>tile(p));
   const c=S.counts;
   h+=card(Object.keys(R).map(k=>`<div class="row"><span>${R[k][0]}</span><span>${me.host&&k!=='VILLAGER'?`<button data-k="${k}" data-d="-1">−</button> ${c[k]} <button data-k="${k}" data-d="1">+</button>`:c[k]}</span></div>`).join(''));
   h+=card(Object.entries({discussionTimeSec:'☀️ Day discussion',votingTimeSec:'🗳️ Voting',nightTimeSec:'🌙 Night, per role'}).map(([k,l])=>{const v=S.settings[k]+'s';return `<div class="row"><span>${l}</span><span>${me.host?`<button data-time="${k}" data-d="-1">−</button> ${v} <button data-time="${k}" data-d="1">+</button>`:v}</span></div>`}).join(''));
@@ -216,6 +219,7 @@ document.addEventListener('pointerdown',()=>{if(!ac){ac=new (window.AudioContext
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='landing-enter'||b.id==='landing-enter-main'||b.id==='landing-enter-bottom'){entered=true;draw();$('#name').focus()}
  else if(b.id==='back-home'){entered=false;draw();scrollTo(0,0)}
+ else if(b.id==='leave-lobby')socket.emit('leaveLobby');
  else if(b.id==='mute'){muted=store.muted=!muted;save();muted&&window.speechSynthesis&&speechSynthesis.cancel();draw()}
  else if(d.time)act('time',{key:d.time,delta:+d.d});
  else if(b.id==='create'||b.id==='join')join(b.id==='create');

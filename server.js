@@ -168,6 +168,30 @@ io.on('connection', socket => {
     }
     room ? enter(room, token, name) : socket.emit('gone');
   });
+  socket.on('leaveLobby', () => {
+    if (!me || me.socketId !== socket.id) return;
+    if (r.phase !== 'LOBBY') return fail('You can only leave while in the lobby.');
+    const room = r, player = me;
+    clearTimeout(player.drop);
+    player.socketId = null; player.isConnected = false;
+    delete room.players[player.id];
+    if (player.isHost) {
+      const next = list(room).find(p => p.isConnected) || list(room)[0];
+      if (next) next.isHost = true;
+    }
+    if (!list(room).length) {
+      clearTimeout(room.gc); clearTimeout(room.timer);
+      rooms.delete(room.code);
+    } else {
+      push(room);
+      if (!list(room).some(p => p.isConnected)) {
+        clearTimeout(room.gc);
+        room.gc = setTimeout(() => { clearTimeout(room.timer); rooms.delete(room.code); }, 1800000);
+      }
+    }
+    r = me = null;
+    socket.emit('leftLobby');
+  });
   socket.on('act', ({ type, target, key, delta, text } = {}) => {
     if (!me || me.socketId !== socket.id) return;
     const t = Object.hasOwn(r.players, target) ? r.players[target] : null;
@@ -229,7 +253,7 @@ io.on('connection', socket => {
     p.isConnected = false; p.socketId = null;
     if (room.phase === 'LOBBY') p.drop = setTimeout(() => {
       delete room.players[p.id];
-      if (p.isHost) { const n = list(room).find(x => x.isConnected); if (n) n.isHost = true; }
+      if (p.isHost) { const n = list(room).find(x => x.isConnected) || list(room)[0]; if (n) n.isHost = true; }
       push(room);
     }, 10000);
     else if (p.isHost) { const n = list(room).find(x => x.isConnected); if (n) { p.isHost = false; n.isHost = true; } }

@@ -10,6 +10,7 @@ function client() {
   g.io.listeners('connection')[0]({ id:c.id, on:(e, f) => h[e] = f, emit:(e, m) => c.errors.push(m || e) });
   c.join = d => h.join({ token:c.token, name:'N' + c.id, ...d });
   c.act = (type, x = {}) => h.act({ type, ...x });
+  c.leave = () => h.leaveLobby();
   c.drop = () => h.disconnect();
   Object.defineProperty(c, 's', { get:() => states[c.id] });
   return c;
@@ -42,6 +43,27 @@ test('offline lobby players leave after 10 seconds and host passes on', () => {
   mock.timers.tick(1500);
   assert.equal(second.s.players.length, 1);
   assert.equal(second.s.me.host, true);
+});
+test('leaving a lobby removes the player and transfers host', () => {
+  const [host, second, third] = lobby(3), code = host.s.code;
+  second.leave();
+  assert.equal(host.s.players.length, 2);
+  second.join({ create:true });
+  assert.equal(second.s.me.host, true);
+  assert.notEqual(second.s.code, code);
+  host.leave();
+  assert.deepEqual([third.s.players.length, third.s.me.host], [1, true]);
+  third.leave();
+  const newcomer = client();
+  newcomer.join({ code });
+  assert.equal(newcomer.errors.at(-1), 'gone');
+});
+test('leaving after a game starts is rejected', () => {
+  const [host] = lobby(6);
+  host.act('start');
+  host.leave();
+  assert.equal(host.errors.at(-1), 'You can only leave while in the lobby.');
+  assert.equal(host.s.phase, 'ROLE_REVEAL');
 });
 test('only the host configures, within limits', () => {
   const [host, other] = lobby(6);

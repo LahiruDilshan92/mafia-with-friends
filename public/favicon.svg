@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#26374d"/>
+      <stop offset="1" stop-color="#111522"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#f2bc64" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#f2bc64" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="crescent">
+      <rect width="64" height="64" fill="black"/>
+      <circle cx="29" cy="27" r="22" fill="white"/>
+      <circle cx="40" cy="18" r="20" fill="black"/>
+    </mask>
+    <clipPath id="frame">
+      <rect x="1" y="1" width="62" height="62" rx="18"/>
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="18" fill="url(#night)" stroke="#f2bc64" stroke-opacity=".3" stroke-width="2"/>
+  <g clip-path="url(#frame)">
+  <circle cx="29" cy="27" r="25" fill="url(#glow)"/>
+  <circle cx="29" cy="27" r="22" fill="#f7d58e" mask="url(#crescent)"/>
+  <g fill="#f7d58e">
+    <path d="m49 13 1.5 3.5L54 18l-3.5 1.5L49 23l-1.5-3.5L44 18l3.5-1.5z"/>
+    <circle cx="15" cy="25" r="1.2"/>
+    <circle cx="47" cy="29" r="1"/>
+  </g>
+  <path d="M3 48h7V39l7-5 7 5v9h5V34l8-6 8 6v14h5V40l6-4 6 4v8h5v13H3z" fill="#0b111d"/>
+  <g fill="#e6b968">
+    <path d="M15 40h2v3h-2zm8 2h2v3h-2zm15-10h2v3h-2zm0 7h2v3h-2zm15 4h2v3h-2z"/>
+  </g>
+  </g>
+</svg>

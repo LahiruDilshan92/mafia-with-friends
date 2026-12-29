@@ -19,6 +19,20 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2bc64;outline-offse
 .row .role-info{width:28px;height:28px;padding:0;display:grid;place-items:center;flex:none;border:1px solid #f2bc6455;border-radius:50%;background:transparent;color:var(--acc);font-size:14px;line-height:1}
 .role-description{margin:2px 0 8px 36px;text-align:left;color:#c4c3c5;font-size:13px;line-height:1.5}
 .role-description[hidden]{display:none}
+.help-open{display:block;width:auto;margin:0 auto 8px;padding:7px 14px;border:1px solid #f2bc6455;border-radius:999px;background:transparent;color:var(--acc);font-size:13px}
+.phase-hint{margin:0 0 10px;color:#c4c3c5;text-align:center;font-size:13px;line-height:1.5}
+.guide-backdrop{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;padding:20px;background:#060912e8}
+.guide-dialog{width:min(100%,520px);max-height:calc(100dvh - 40px);overflow:auto;padding:22px;border:1px solid #f2bc6455;border-radius:18px;background:linear-gradient(145deg,#1c2434,#111722);box-shadow:0 24px 80px #0009}
+.guide-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.guide-heading h2{margin:4px 0;text-align:left;font-family:Georgia,serif;font-size:30px;font-weight:500}
+.guide-kicker{margin:0;color:var(--acc);font-size:11px;font-weight:800;letter-spacing:.15em;text-transform:uppercase}
+.guide-close{width:40px;height:40px;padding:0;border:1px solid #ffffff24;border-radius:50%;background:transparent;font-size:22px}
+.guide-intro,.guide-note{color:#c4c3c5;font-size:14px;line-height:1.55}
+.guide-steps{padding-left:23px}
+.guide-steps li{margin:12px 0;padding-left:4px;color:#e8e8eb;font-size:14px;line-height:1.55}
+.guide-steps strong,.guide-wins strong{color:var(--acc)}
+.guide-wins{padding:14px;border:1px solid #ffffff18;border-radius:12px;background:#ffffff08;font-size:14px;line-height:1.6}
+.guide-wins p{margin:5px 0}
 #chat{display:flex;flex-direction:column;background:var(--card);border:2px solid var(--acc);border-radius:14px;padding:10px}
 #chat[hidden]{display:none}#log{flex:1;overflow-y:auto;overflow-wrap:anywhere}#log p{margin:4px 0}#say{display:flex;gap:6px}#say input{min-width:0;margin:0;flex:1}#say button{background:var(--acc);color:#0b0f19}
 body.chatting{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -96,7 +110,7 @@ const K='mafia'+location.search, store=JSON.parse(localStorage.getItem(K)||'{}')
 const inviteCode=new URLSearchParams(location.search).get('room')||'';
 store.token=store.token||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 const save=()=>localStorage.setItem(K,JSON.stringify(store));save();
-const socket=io();let S=null,peek=false,roleInfo='',end=0,err='',entered=false,replaced=false,reconnectTimer;
+const socket=io();let S=null,peek=false,roleInfo='',helpOpen=false,end=0,err='',entered=false,replaced=false,reconnectTimer;
 const act=(type,x={})=>socket.emit('act',{type,...x});
 function join(create){store.name=$('#name').value.trim();store.code=create?'':$('#code').value.trim().toUpperCase();save();socket.emit('join',{...store,create})}
 socket.on('connect',()=>{clearTimeout(reconnectTimer);if(store.code)socket.emit('join',store)});
@@ -142,7 +156,7 @@ function tile(p,o={}){return `<button class="card p ${p.alive?'':'dead'} ${o.sel
 const grid=f=>`<div class="grid">${S.players.map(f).join('')}</div>`;
 const card=t=>`<div class="card">${t}</div>`, btn=(id,t,off)=>`<button class="go" id="${id}" ${off?'disabled':''}>${t}</button>`;
 function draw(){
- const a=$('#app');document.body.classList.toggle('night',!!S&&['NIGHT','ROLE_REVEAL'].includes(S.phase));
+ const a=$('#app'),guideHadFocus=helpOpen&&$('#guide-dialog')&&$('#guide-dialog').contains(document.activeElement);document.body.classList.toggle('night',!!S&&['NIGHT','ROLE_REVEAL'].includes(S.phase));
  if(!S){
   if(!entered){
    document.body.classList.add('welcome');document.body.classList.remove('entering');
@@ -182,7 +196,9 @@ function draw(){
  document.body.classList.remove('welcome','entering');
  const me=S.me,ph=S.phase;
  const titles={LOBBY:'Lobby',ROLE_REVEAL:'Your secret role',NIGHT:'🌙 Night '+S.round,MORNING_RECAP:'🌅 Morning',DAY_DISCUSSION:'☀️ Discussion',DAY_VOTING:'🗳️ Vote',GAME_OVER:'Game over'};
+ const hints={LOBBY:'Need 6-16 players to start. Tap the info icon beside any role to read its rules.',ROLE_REVEAL:'Hold your role card to peek. Keep your role secret.',NIGHT:'When it is your role’s turn, tap an eligible player to lock in your action. Otherwise, wait.',MORNING_RECAP:'Read the morning report and any private feedback, then discuss clues with everyone.',DAY_DISCUSSION:'Talk and use chat. Tap Ready to vote when you are ready; voting starts when most living players are ready.',DAY_VOTING:'Vote for a living player or Skip. A tie or Skip in the lead means nobody is eliminated.',GAME_OVER:'Check which team won. The host can start another game.'};
  let h=`<h2>${titles[ph]} <span id="t"></span></h2>`;
+ h+=`<button class="help-open" id="help-open" aria-haspopup="dialog" aria-expanded="${helpOpen}">? How to play</button><p class="phase-hint">${hints[ph]}</p>`;
  if(me.role&&ph!=='GAME_OVER')h+=`<button id="peek" class="card">${peek?`<b>${R[me.role][0]}</b><small>${R[me.role][1]}${me.role==='PROSTITUTE'?' A second visit to the same player kills them.':''}</small>`:'👁️ Hold to peek role'}</button>`;
  if(S.news.length&&ph!=='LOBBY')h+=card(S.news.map(esc).join('<br>'));
  if(S.paused){const off=S.players.filter(p=>!p.on).map(p=>esc(p.name));h+=card(`⏸️ <b>Game paused by the host</b>${off.length?`<small>Offline: ${off.join(', ')}</small>`:''}`)}
@@ -218,8 +234,12 @@ function draw(){
  }
  if(me.host&&ph!=='LOBBY'&&ph!=='GAME_OVER')h+=btn(S.paused?'resume':'pause',S.paused?'▶️ Resume game':'⏸️ Pause game')+btn('stop','⏹️ Stop and return to lobby');
  h+=`<button class="go" id="mute">${muted?'🔇 Sound off':'🔊 Sound on'}</button>`;
+ if(helpOpen)h+=`<div class="guide-backdrop" id="guide-backdrop"><section class="guide-dialog" id="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="guide-title" tabindex="-1"><div class="guide-heading"><div><p class="guide-kicker">Quick start</p><h2 id="guide-title">How to play</h2></div><button class="guide-close" id="guide-close" aria-label="Close guide">×</button></div><p class="guide-intro">A round moves through night, morning discussion, and voting.</p><ol class="guide-steps"><li><strong>Night:</strong> When your role gets a turn, tap an eligible player to lock in your action. Villagers and Jesters have no night action; if it is not your turn, wait.</li><li><strong>Morning and discussion:</strong> Review the report and any private feedback, then talk with your friends. Tap <b>Ready to vote</b> when ready; voting begins once most living players are ready.</li><li><strong>Voting:</strong> Choose a living player or Skip. A tie or Skip in the lead means nobody is eliminated.</li></ol><div class="guide-wins"><p><strong>Town:</strong> eliminate all Mafia.</p><p><strong>Mafia:</strong> reach or exceed the number of other living players.</p><p><strong>Jester:</strong> get voted out during the day.</p></div><p class="guide-note">Keep your role secret. Use the lobby info icons for role-specific rules, and hold your role card to peek at it.</p></section></div>`;
  a.innerHTML=h+`<p id="err">${esc(err)}</p>`;err='';tick();
+ if(guideHadFocus)$('#guide-close').focus();
 }
+function closeGuide(){helpOpen=false;draw();$('#help-open')?.focus()}
+document.addEventListener('keydown',e=>{if(!helpOpen)return;if(e.key==='Escape'){e.preventDefault();closeGuide()}else if(e.key==='Tab'){e.preventDefault();$('#guide-close')?.focus()}});
 function sound(){if(!S||S.paused||!['NIGHT','DAY_DISCUSSION','DAY_VOTING'].includes(S.phase))return;
  const s=Math.ceil((end-Date.now())/1000);if(s<=0||s===sec)return;sec=s;
  if(s>10)return tone(s%2?900:600,0,.05,.12,'square');
@@ -227,10 +247,12 @@ function sound(){if(!S||S.paused||!['NIGHT','DAY_DISCUSSION','DAY_VOTING'].inclu
 function tick(){syncNightAmbience();sound();const e=$('#t');if(e&&S){const s=Math.max(0,Math.ceil((end-Date.now())/1000));e.textContent=S.paused?'· paused':end>Date.now()?`· ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:''}}
 setInterval(tick,200);
 document.addEventListener('pointerdown',()=>{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();window.speechSynthesis&&speechSynthesis.speak(new SpeechSynthesisUtterance(''))}ac.resume()});
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target.id==='guide-backdrop'){closeGuide();return}const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='landing-enter'||b.id==='landing-enter-main'||b.id==='landing-enter-bottom'){entered=true;draw();$('#name').focus()}
  else if(b.id==='back-home'){entered=false;draw();scrollTo(0,0)}
  else if(b.id==='leave-lobby')socket.emit('leaveLobby');
+ else if(b.id==='help-open'){helpOpen=true;draw();$('#guide-close').focus()}
+ else if(b.id==='guide-close')closeGuide();
  else if(d.roleInfo){roleInfo=roleInfo===d.roleInfo?'':d.roleInfo;draw()}
  else if(b.id==='mute'){muted=store.muted=!muted;save();muted&&window.speechSynthesis&&speechSynthesis.cancel();draw()}
  else if(d.time)act('time',{key:d.time,delta:+d.d});
